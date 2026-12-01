@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { handleCommand, liveWatchlist } from '../src/commands.js';
-import { runNewsCheck, normalizeArticle, canonicalUrl, cleanTitle, formatNewsMessage, shortSummary, blockedNewsSource, naverError } from '../src/worker.js';
+import { runNewsCheck, normalizeArticle, canonicalUrl, cleanTitle, formatNewsMessage, formatNewsCard, shortSummary, blockedNewsSource, naverError } from '../src/worker.js';
 import { newsRejectReason } from '../src/filters.js';
 import { sameNews } from '../src/news-dedup.js';
 
@@ -115,6 +115,11 @@ test('메시지는 회사별로 묶고 제목 링크·언론사·시각·한 줄
   assert.equal(shortSummary('(서울=뉴스1) 김기자 = ' + '가'.repeat(200)).length, 110);
 });
 
+test('뉴스는 한 건씩 제목+링크로 보내고 미리보기 카드를 켠다', () => {
+  assert.equal(formatNewsCard({ title: '엑스게이트, 양자내성암호 기술 확보', url: 'https://www.datatooza.com/article/1' }),
+    '엑스게이트, 양자내성암호 기술 확보\n\nhttps://www.datatooza.com/article/1');
+});
+
 test('3시간 지난 기사는 받지 않고, 대기열의 6시간 지난 기사는 버린다', async t => {
   const f = fixture(t);
   await onlyCompany(f);
@@ -125,13 +130,13 @@ test('3시간 지난 기사는 받지 않고, 대기열의 6시간 지난 기사
   assert.equal(f.replies.length, 1);
   assert.match(f.replies[0].text, /수주 공시/);
   assert.doesNotMatch(f.replies[0].text, /공급계약 체결|증설 결정/);
-  assert.equal(f.replies[0].parse_mode, 'HTML');
-  assert.equal(f.replies[0].link_preview_options.is_disabled, true);
+  assert.equal(f.replies[0].link_preview_options.is_disabled, false);
+  assert.equal(f.replies[0].link_preview_options.url, 'https://example.com/new');
   assert.equal(f.sql.prepare('SELECT duplicate_of FROM articles WHERE url=?').get('https://example.com/stale').duplicate_of, 'stale');
   assert.equal(f.sql.prepare('SELECT count(*) n FROM articles WHERE url=?').get('https://example.com/old').n, 0);
 });
 
-test('같은 소식은 한 번만, 다른 소식은 한 메시지로 묶어 보낸다', async t => {
+test('같은 소식은 한 번만, 다른 소식은 각각 보낸다', async t => {
   const f = fixture(t);
   await onlyCompany(f);
   const lead = '테스트기업이 미국 전력회사와 2000억원 규모 변압기 공급계약을 체결했다고 27일 공시했다. 계약 기간은 3년이다.';
@@ -142,14 +147,15 @@ test('같은 소식은 한 번만, 다른 소식은 한 메시지로 묶어 보�
     naver('[특징주] 테스트기업 15% 급등', 'https://d.example/1', 5),
   ]);
   assert.equal((await runNewsCheck(f.env)).sent, 2);
-  assert.equal(f.replies.length, 1);
-  assert.match(f.replies[0].text, /a\.example/);
-  assert.doesNotMatch(f.replies[0].text, /b\.example|특징주/);
-  assert.match(f.replies[0].text, /흑자전환/);
+  assert.equal(f.replies.length, 2);
+  const all = f.replies.map(r => r.text).join('\n');
+  assert.match(all, /a\.example/);
+  assert.doesNotMatch(all, /b\.example|특징주/);
+  assert.match(all, /흑자전환/);
   // 다음 실행에서 다른 언론사가 같은 소식을 써도 다시 보내지 않는다
   f.setNews([naver('[단독] 테스트기업, 2000억 변압기 수주', 'https://e.example/1', 2, lead)]);
   assert.equal((await runNewsCheck(f.env)).sent, 0);
-  assert.equal(f.replies.length, 1);
+  assert.equal(f.replies.length, 2);
   assert.equal(f.sql.prepare('SELECT duplicate_of FROM articles WHERE url=?').get('https://e.example/1').duplicate_of, 'https://a.example/1');
 });
 

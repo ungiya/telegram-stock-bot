@@ -18,7 +18,7 @@ const TELEGRAM_API = 'https://api.telegram.org';
 export const INGEST_MAX_AGE_MS = 3 * 3600000;
 export const SEND_MAX_AGE_MS = 6 * 3600000;
 const MAX_CLAIM = 40;
-const MAX_ITEMS_PER_MESSAGE = 8;
+const MAX_ITEMS_PER_MESSAGE = 1; // 기사 1건 = 메시지 1개 (링크 미리보기 카드)
 
 export function cleanTitle(value) {
   return String(value || '')
@@ -93,7 +93,12 @@ export function shortSummary(description) {
   return sentence.length > 110 ? sentence.slice(0, 109) + '…' : sentence;
 }
 
-// 같은 종목의 새 기사들을 한 메시지로: 제목(링크) · 언론사 · 시각 · 한 줄 요약
+// 기사 1건: 제목 + 링크. 텔레그램이 링크 미리보기 카드(언론사·제목·요약·사진)를 붙인다.
+export function formatNewsCard(item) {
+  return String(item.title).slice(0, 300) + '\n\n' + item.url;
+}
+
+// (예전 묶음 형식, 참고용) 같은 종목의 새 기사들을 한 메시지로
 export function formatNewsMessage(ticker, items) {
   const lines = ['📰 <b>' + escapeTelegramHtml(ticker) + '</b>'];
   for (const item of items) {
@@ -157,11 +162,12 @@ export function queuedNewsExcluded(item, aliases = ALIASES[item.ticker] || [item
   return blockedNewsSource(item.url) || Boolean(newsRejectReason(item.ticker, aliases, item.title, item.description));
 }
 
-async function sendTelegram(env, text) {
+async function sendTelegram(env, text, previewUrl) {
+  const preview = previewUrl ? { is_disabled: false, url: previewUrl, prefer_large_media: true } : { is_disabled: true };
   const response = await fetch(TELEGRAM_API + '/bot' + env.TELEGRAM_BOT_TOKEN + '/sendMessage', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text, parse_mode: 'HTML', link_preview_options: { is_disabled: true } }),
+    body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text, link_preview_options: preview }),
     signal: AbortSignal.timeout(8000),
   });
   let data = {};
@@ -216,7 +222,7 @@ async function sendClaimedNews(env, now, companies, renew) {
         await renew();
         if (sent) await new Promise(resolve => setTimeout(resolve, 1100));
         const part = items.slice(i, i + MAX_ITEMS_PER_MESSAGE);
-        const delivered = await deliverNewsGroup(env, part, list => sendTelegram(env, formatNewsMessage(ticker, list)), Date.now());
+        const delivered = await deliverNewsGroup(env, part, list => sendTelegram(env, formatNewsCard(list[0]), list[0].url), Date.now());
         await env.DB.batch(part.map(item => env.DB.prepare('UPDATE articles SET sent_ms = ?, lease_until_ms = NULL WHERE url = ?').bind(now, item.url)));
         sent += delivered.length;
       }
