@@ -68,6 +68,8 @@ test('텍스트 정리와 URL 정규화', () => {
   assert.equal(canonicalUrl('https://a.com/x?utm_source=n&id=1#top'), 'https://a.com/x?id=1');
   assert.equal(canonicalUrl('javascript:alert(1)'), null);
   assert.ok(blockedNewsSource('https://m.insight.co.kr/news/1'));
+  assert.ok(blockedNewsSource('https://www.wikitree.co.kr/articles/1'));
+  assert.ok(blockedNewsSource('https://m.wikitree.co.kr/articles/1'));
   assert.ok(!blockedNewsSource('https://www.yna.co.kr/view/1'));
 });
 
