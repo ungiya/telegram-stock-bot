@@ -91,6 +91,11 @@ test('주가에 영향을 줄 만한 기사만 통과한다', () => {
     ['와디즈', '와디즈 겨울 펀딩 프로젝트 매출 30억 돌파', 'company_promo'],
     ['효성중공업', '[산업 브리핑] 효성중공업·LS일렉트릭·HD현대 수주', 'roundup'],
     ['한화솔루션', '한화솔루션, 유상증자 1조 결정', null],
+    ['한미약품', "한미약품, '2027 빛의소리 영아티스트오디션' 공모", 'promo'],
+    ['한미약품', '한미약품, 장학생 모집', 'promo'],
+    ['무신사', '무신사, 공모가 확정…수요예측 흥행', null],
+    ['크래프톤', '크래프톤, 신작 출시 연기', null],
+    ['크래프톤', '크래프톤 대표, 배우 연기 체험', 'promo'],
   ];
   for (const [ticker, title, reason] of cases) assert.equal(newsRejectReason(ticker, [ticker], title), reason, title);
 });
