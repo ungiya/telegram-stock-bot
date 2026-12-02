@@ -16,7 +16,7 @@ export const BLOCKED_SOURCES = [
   'vegannews.co.kr', 'insight.co.kr', 'pinpointnews.co.kr', 'metroseoul.co.kr', 'emetro.co.kr',
   '4th.kr', 'newsquest.co.kr', 'megaeconomy.co.kr', 'hellot.net', 'ttlnews.com', 'economytalk.kr',
   'job-post.co.kr', 'wemakenews.co.kr', 'catchnews.kr', 'thepublic.kr', 'wikileaks-kr.org',
-  'itooza.com', 'topstarnews.net', 'cbci.co.kr',
+  'itooza.com', 'topstarnews.net', 'cbci.co.kr', 'wikitree.co.kr',
 ];
 export function blockedNewsSource(value) {
   try {
