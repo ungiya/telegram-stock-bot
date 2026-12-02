@@ -94,8 +94,25 @@ export function shortSummary(description) {
 }
 
 // 기사 1건: 제목 + 링크. 텔레그램이 링크 미리보기 카드(언론사·제목·요약·사진)를 붙인다.
+// 미리보기 카드가 깨지는 언론사 (빈 공간·워터마크·코드 조각이 보임) → 카드 대신 요약을 직접 넣는다
+export const NO_PREVIEW_SOURCES = ['edaily.co.kr'];
+export function previewBroken(url) {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return NO_PREVIEW_SOURCES.some(domain => host === domain || host.endsWith('.' + domain));
+  } catch { return false; }
+}
+function longSummary(description) {
+  const text = cleanTitle(description).replace(/<[^>]*>?/g, '').replace(/\s+/g, ' ').trim();
+  return text.length > 220 ? text.slice(0, 219) + '…' : text;
+}
 export function formatNewsCard(item) {
-  return String(item.title).slice(0, 300) + '\n\n' + item.url;
+  const title = String(item.title).slice(0, 300);
+  if (previewBroken(item.url)) {
+    const summary = longSummary(item.description);
+    return title + (summary ? '\n\n' + summary : '') + '\n\n' + item.url;
+  }
+  return title + '\n\n' + item.url;
 }
 
 // (예전 묶음 형식, 참고용) 같은 종목의 새 기사들을 한 메시지로
@@ -222,7 +239,7 @@ async function sendClaimedNews(env, now, companies, renew) {
         await renew();
         if (sent) await new Promise(resolve => setTimeout(resolve, 1100));
         const part = items.slice(i, i + MAX_ITEMS_PER_MESSAGE);
-        const delivered = await deliverNewsGroup(env, part, list => sendTelegram(env, formatNewsCard(list[0]), list[0].url), Date.now());
+        const delivered = await deliverNewsGroup(env, part, list => sendTelegram(env, formatNewsCard(list[0]), previewBroken(list[0].url) ? null : list[0].url), Date.now());
         await env.DB.batch(part.map(item => env.DB.prepare('UPDATE articles SET sent_ms = ?, lease_until_ms = NULL WHERE url = ?').bind(now, item.url)));
         sent += delivered.length;
       }

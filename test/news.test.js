@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { handleCommand, liveWatchlist } from '../src/commands.js';
-import { runNewsCheck, normalizeArticle, canonicalUrl, cleanTitle, formatNewsMessage, formatNewsCard, shortSummary, blockedNewsSource, naverError } from '../src/worker.js';
+import { runNewsCheck, normalizeArticle, canonicalUrl, cleanTitle, formatNewsMessage, formatNewsCard, previewBroken, shortSummary, blockedNewsSource, naverError } from '../src/worker.js';
 import { newsRejectReason } from '../src/filters.js';
 import { sameNews } from '../src/news-dedup.js';
 
@@ -130,6 +130,14 @@ test('메시지는 회사별로 묶고 제목 링크·언론사·시각·한 줄
 test('뉴스는 한 건씩 제목+링크로 보내고 미리보기 카드를 켠다', () => {
   assert.equal(formatNewsCard({ title: '엑스게이트, 양자내성암호 기술 확보', url: 'https://www.datatooza.com/article/1' }),
     '엑스게이트, 양자내성암호 기술 확보\n\nhttps://www.datatooza.com/article/1');
+});
+
+test('미리보기가 깨지는 언론사는 카드 대신 요약을 넣는다', () => {
+  const item = { title: '서진시스템, 1303억원 규모 ESS 공급계약 체결', url: 'https://www.edaily.co.kr/News/Read?newsId=1',
+    description: '서진시스템(178320)은 에스케이온과 1303억2619만원 규모의 ESS 공급계약을 체결했다고 2일 공시했다. <iframe title="x"' };
+  assert.ok(previewBroken(item.url));
+  assert.equal(formatNewsCard(item), '서진시스템, 1303억원 규모 ESS 공급계약 체결\n\n서진시스템(178320)은 에스케이온과 1303억2619만원 규모의 ESS 공급계약을 체결했다고 2일 공시했다.\n\nhttps://www.edaily.co.kr/News/Read?newsId=1');
+  assert.ok(!previewBroken('https://www.yna.co.kr/view/1'));
 });
 
 test('3시간 지난 기사는 받지 않고, 대기열의 6시간 지난 기사는 버린다', async t => {
