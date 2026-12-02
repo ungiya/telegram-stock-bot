@@ -93,9 +93,15 @@ export function sameNews(a, b, names = []) {
   if ([...amountA].some(v => amountB.has(v))) return true;
   const titleSim = dice(bigrams(titleA), bigrams(titleB));
   const ka = tokens(titleA), kb = tokens(titleB);
-  const shared = [...ka].filter(w => kb.has(w)).length;
+  const sharedWords = [...ka].filter(w => kb.has(w) && !/\d/.test(w));
+  const shared = sharedWords.length;
+  // "3배", "20%" 같은 같은 배수·비율 + 핵심 단어 하나 더 → 같은 소식
+  const ratios = v => new Set([...unify(v).matchAll(/(\d+(?:\.\d+)?)\s*(배|%)/g)].map(m => m[1] + m[2]));
+  const ra = ratios(a.title), rb = ratios(b.title);
+  if ([...ra].some(v => rb.has(v)) && shared >= 1) return true;
   return titleSim >= 0.6
-    || (shared >= 3 && titleSim >= 0.35)
+    || shared >= 3
+    || (shared >= 2 && titleSim >= 0.35)
     || (shared >= 2 && leadSim >= 0.45)
     || leadSim >= 0.65;
 }
