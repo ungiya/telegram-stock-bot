@@ -95,7 +95,9 @@ export function sameNews(a, b, names = []) {
   if (EARNINGS.test(a.title) && EARNINGS.test(b.title) && pa && pa === pb && !/전망|예상|컨센서스|추정/.test(a.title + b.title)) return true;
   const leadA = core(a.description, all).slice(0, 160), leadB = core(b.description, all).slice(0, 160);
   const leadSim = Math.min(leadA.length, leadB.length) >= 40 ? dice(bigrams(leadA), bigrams(leadB)) : 0;
-  if (figuresConflict(a.title, b.title) && leadSim < 0.7) return false;
+  // 제목 숫자가 달라도 상대 기사 본문에 같은 숫자가 있으면 충돌이 아니다 ("4132억" vs "4000억 돌파")
+  const fullA = a.title + ' ' + (a.description || ''), fullB = b.title + ' ' + (b.description || '');
+  if (figuresConflict(a.title, fullB) && figuresConflict(b.title, fullA) && leadSim < 0.7) return false;
   // 제목에 같은 금액(억·조)이 나오면 같은 소식
   const amountA = amounts(a.title), amountB = amounts(b.title);
   if ([...amountA].some(v => amountB.has(v))) return true;
