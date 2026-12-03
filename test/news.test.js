@@ -179,6 +179,26 @@ test('같은 소식은 한 번만, 다른 소식은 각각 보낸다', async t =
   assert.equal(f.sql.prepare('SELECT duplicate_of FROM articles WHERE url=?').get('https://e.example/1').duplicate_of, 'https://a.example/1');
 });
 
+test('같은 사건 기사 4건(파마리서치 허가)은 첫 기사만 보낸다', async t => {
+  const f = fixture(t);
+  await onlyCompany(f, '파마리서치');
+  f.setNews([
+    naver("파마리서치, 첫 EBD '라이넥스' 허가…시술 장비로 사업 확장", 'https://p9.example/1', 30,
+      '파마리서치가 스킨부스터 사업을 통해 축적한 의료 현장에 대한 이해를 바탕으로 에너지 기반 의료기기(EBD) 시장에 진출한다. 고주파와 약액 주입 기능을 결합한 장비를 앞세워'),
+    naver("파마리서치, '리쥬란' 다음은 고주파 의료기기…식약처 허가 획득", 'https://chosun.example/1', 15,
+      '내년 초 국내 출시 EBD로 사업 확장 고주파·약액 주입 기능 하나의 장비에 듀얼 주파수 적용 해외 인허가도 준비'),
+    naver('파마리서치, 스킨부스터 넘어 미용 의료장비로…첫 EBD 허가', 'https://sentv.example/1', 9,
+      "스킨부스터 '리쥬란'을 주력 제품으로 둔 파마리서치가 에너지 기반 의료기기(EBD) 시장으로 사업 영역을 확대한다."),
+    naver("파마리서치, 첫 고주파 의료기기 '리:이넥스' 식약처 허가", 'https://mediso.example/1', 7),
+  ]);
+  assert.equal((await runNewsCheck(f.env)).sent, 1);
+  assert.equal(f.replies.length, 1);
+  assert.match(f.replies[0].text, /p9\.example/);
+  // 다른 소식은 그대로 온다
+  f.setNews([naver('파마리서치, 3분기 영업이익 600억…역대 최대', 'https://x.example/2', 2)]);
+  assert.equal((await runNewsCheck(f.env)).sent, 1);
+});
+
 test('전송 실패는 다음 실행에서 다시 보내고 이미 보낸 기사는 반복하지 않는다', async t => {
   const f = fixture(t);
   await onlyCompany(f);

@@ -17,10 +17,16 @@ export async function withNewsDeliveryLock(env, task) {
 }
 
 // 같은 종목의 최근 36시간 발송 기록 (보낸 기사 = 대표 기사)
+// + 이미 중복으로 걸러진 기사도 같은 무리로 비교한다 (A=B, B=D 이면 D도 A의 중복)
 export async function recentDelivered(env, ticker, now) {
-  return (await env.DB.prepare(
+  const since = now - DEDUP_WINDOW_MS - 3600000;
+  const sent = (await env.DB.prepare(
     'SELECT url,ticker,title,description,pub_ms FROM news_delivery WHERE ticker=? AND attempt_ms>=? ORDER BY attempt_ms DESC LIMIT 500'
-  ).bind(ticker, now - DEDUP_WINDOW_MS - 3600000).all()).results || [];
+  ).bind(ticker, since).all()).results || [];
+  const members = (await env.DB.prepare(
+    "SELECT url,ticker,title,description,pub_ms,duplicate_of AS rep FROM articles WHERE ticker=? AND pub_ms>=? AND duplicate_of IS NOT NULL AND duplicate_of NOT IN ('stale','filtered') ORDER BY pub_ms DESC LIMIT 500"
+  ).bind(ticker, since).all()).results || [];
+  return [...sent, ...members];
 }
 
 export function findDuplicate(item, history, names = []) {
