@@ -224,7 +224,9 @@ async function sendClaimedNews(env, now, companies, renew) {
     const duplicate = findDuplicate(item, history.get(item.ticker), aliases) || group.find(prev => sameNews(item, prev, aliases));
     if (duplicate) {
       duplicates++;
-      closing.push(close(item, duplicate.url));
+      const rep = duplicate.rep || duplicate.url;
+      closing.push(close(item, rep));
+      history.get(item.ticker).push({ ...item, rep }); // 이번 실행 안에서도 같은 무리로 비교
       continue;
     }
     group.push(item);

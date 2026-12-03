@@ -32,7 +32,7 @@ function core(value, names) {
     .replace(/[[【〈<(][^\]】〉>)]{0,30}[\]】〉>)]/g, ' ')
     .replace(/https?:\/\/\S+/g, ' ').replace(/\S+@\S+/g, ' ');
   for (const name of names) if (name) s = s.split(String(name).normalize('NFKC').toLowerCase()).join(' ');
-  return s.replace(/[^\p{L}\p{N}%.]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  return s.replace(/(?<!\d)\.|\.(?!\d)/g, ' ').replace(/[^\p{L}\p{N}%.]+/gu, ' ').replace(/\s+/g, ' ').trim();
 }
 function bigrams(value) {
   const compact = value.replace(/\s/g, '');
@@ -47,7 +47,7 @@ function dice(a, b) {
   return 2 * shared / (a.size + b.size);
 }
 function tokens(value) {
-  return new Set(value.split(' ').map(w => w.replace(JOSA, ''))
+  return new Set(value.split(' ').map(w => { const stem = w.replace(JOSA, ''); return stem.length >= 2 ? stem : w; })
     .filter(w => w.length >= 2 && !/^[\d.%]+$/.test(w) && !STOP.has(w)));
 }
 // 금액·비율·분기 숫자. 서로 다른 숫자가 있으면 다른 소식일 가능성이 높다.
@@ -69,6 +69,14 @@ function figuresConflict(a, b) {
   }
   return false;
 }
+// 같은 종류의 사건 (같은 날 같은 종류 + 핵심 단어가 겹치면 같은 소식)
+const EVENTS = {
+  approval: /허가|승인|품목|인증/, contract: /수주|공급\s*계약|계약/, capital: /증자|전환\s*사채|교환\s*사채|자사주|자기\s*주식|배당|소각/,
+  deal: /인수|합병|매각|지분|경영권/, listing: /상장|ipo|공모/i, clinical: /임상|톱\s*라인|탑\s*라인/,
+  license: /기술\s*(?:이전|수출)|라이선스|\bl\/?o\b/i, legal: /소송|제재|과징금|압수\s*수색|기소/, launch: /출시|신작|론칭|런칭/,
+};
+const EVENT_WORD = new RegExp(Object.values(EVENTS).map(r => r.source).join('|'), 'i');
+const eventsOf = title => new Set(Object.entries(EVENTS).filter(([, r]) => r.test(title)).map(([k]) => k));
 const time = item => Number(item.pub_ms ?? item.publishedAt);
 
 export function sameNews(a, b, names = []) {
@@ -99,6 +107,13 @@ export function sameNews(a, b, names = []) {
   const ratios = v => new Set([...unify(v).matchAll(/(\d+(?:\.\d+)?)\s*(배|%)/g)].map(m => m[1] + m[2]));
   const ra = ratios(a.title), rb = ratios(b.title);
   if ([...ra].some(v => rb.has(v)) && shared >= 1) return true;
+  // 같은 날(24시간) 같은 종류의 사건: 사건 단어 말고 겹치는 제목 핵심어 1개, 또는 제목+첫 문단 핵심어 4개
+  const ea = eventsOf(a.title), eb = eventsOf(b.title);
+  if (Math.abs(ta - tb) <= 24 * 3600000 && [...ea].some(k => eb.has(k))) {
+    if (sharedWords.filter(w => !EVENT_WORD.test(w)).length >= 1) return true;
+    const wa = tokens(titleA + ' ' + leadA), wb = tokens(titleB + ' ' + leadB);
+    if ([...wa].filter(w => wb.has(w) && !/\d/.test(w) && !EVENT_WORD.test(w)).length >= 4) return true;
+  }
   return titleSim >= 0.6
     || shared >= 3
     || (shared >= 2 && titleSim >= 0.35)
