@@ -54,8 +54,8 @@ function tokens(value) {
 function figures(value) {
   const groups = new Map();
   const s = unify(value);
-  for (const m of s.matchAll(/(\d+(?:\.\d+)?)\s*(조|억|만\s*원|%|분기)/g)) {
-    const unit = m[2].replace(/\s/g, '');
+  for (const m of s.matchAll(/(\d+(?:\.\d+)?)\s*(조|억|만\s*원|%|분기)(\s*(?:불|달러))?/g)) {
+    const unit = m[2].replace(/\s/g, '') + (m[3] ? '달러' : '');
     if (!groups.has(unit)) groups.set(unit, new Set());
     groups.get(unit).add(m[1]);
   }
