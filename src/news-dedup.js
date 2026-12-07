@@ -74,9 +74,22 @@ const EVENTS = {
   approval: /허가|승인|품목|인증/, contract: /수주|공급\s*계약|계약/, capital: /증자|전환\s*사채|교환\s*사채|자사주|자기\s*주식|배당|소각/,
   deal: /인수|합병|매각|지분|경영권/, listing: /상장|ipo|공모/i, clinical: /임상|톱\s*라인|탑\s*라인/,
   license: /기술\s*(?:이전|수출)|라이선스|\bl\/?o\b/i, legal: /소송|제재|과징금|압수\s*수색|기소/, launch: /출시|신작|론칭|런칭/,
+  management: /대표|사임|사퇴|퇴진|선임|해임|교체|\bceo\b|수장/i,
 };
 const EVENT_WORD = new RegExp(Object.values(EVENTS).map(r => r.source).join('|'), 'i');
 const eventsOf = title => new Set(Object.entries(EVENTS).filter(([, r]) => r.test(title)).map(([k]) => k));
+// a 제목의 "OO 해지/철회" 등이 b 제목의 OO를 뒤집는 소식인지 ("계약 체결" ↔ "계약 해지")
+// "해임안 철회"처럼 상대 제목에 없는 대상을 철회한 경우는 같은 사건의 일부로 본다.
+function turnedAgainst(a, b) {
+  const ua = unify(a), ub = unify(b);
+  if (/부인|사실\s*무근/.test(ua) && !/부인|사실\s*무근/.test(ub)) return true;
+  if (!TURN.test(ua) || TURN.test(ub)) return false;
+  for (const m of ua.matchAll(/([\p{L}]{1,8})\s*(?:정정|철회|취소|해지|무산|결렬|중단|연기|재개)/gu)) {
+    const target = m[1].replace(/(?:안건|안|건|을|를|의|이|가)$/u, '');
+    if (target.length >= 2 && ub.includes(target)) return true;
+  }
+  return !/[\p{L}]\s*(?:정정|철회|취소|해지|무산|결렬|중단|연기|재개)/u.test(ua);
+}
 const time = item => Number(item.pub_ms ?? item.publishedAt);
 
 export function sameNews(a, b, names = []) {
@@ -89,7 +102,7 @@ export function sameNews(a, b, names = []) {
   if (!titleA || !titleB) return false;
   if (titleA === titleB) return true;
   // "계약 체결" 다음의 "계약 해지"처럼 방향이 바뀐 소식은 새 뉴스다.
-  if (TURN.test(a.title) !== TURN.test(b.title)) return false;
+  if (turnedAgainst(a.title, b.title) || turnedAgainst(b.title, a.title)) return false;
   // 같은 기간의 실적 기사는 언론사가 달라도 같은 소식 (실적 발표는 기간당 한 번)
   const pa = period(a.title), pb = period(b.title);
   if (EARNINGS.test(a.title) && EARNINGS.test(b.title) && pa && pa === pb && !/전망|예상|컨센서스|추정/.test(a.title + b.title)) return true;
