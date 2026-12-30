@@ -53,19 +53,24 @@ function tokens(value) {
 // 금액·비율·분기 숫자. 서로 다른 숫자가 있으면 다른 소식일 가능성이 높다.
 function figures(value) {
   const groups = new Map();
+  const add = (unit, n) => { if (!groups.has(unit)) groups.set(unit, []); groups.get(unit).push(n); };
   const s = unify(value);
-  for (const m of s.matchAll(/(\d+(?:\.\d+)?)\s*(조|억|만\s*원|%|분기)(\s*(?:불|달러))?/g)) {
-    const unit = m[2].replace(/\s/g, '') + (m[3] ? '달러' : '');
-    if (!groups.has(unit)) groups.set(unit, new Set());
-    groups.get(unit).add(m[1]);
+  // 금액은 '억' 단위 숫자로 바꿔 비교한다 (15억8천만 → 15.8, 1조2000억 → 12000)
+  for (const m of s.matchAll(/(?:(\d+(?:\.\d+)?)\s*조\s*)?(?:(\d+(?:\.\d+)?)\s*억\s*)?(?:(\d+(?:\.\d+)?)\s*(천만|백만|만))?\s*(원|불|달러)?/g)) {
+    if (!m[1] && !m[2]) continue;
+    const small = m[3] ? Number(m[3]) * ({ 천만: 0.1, 백만: 0.01, 만: 0.0001 })[m[4]] : 0;
+    add('억' + (/불|달러/.test(m[5] || '') ? '달러' : ''), Number(m[1] || 0) * 10000 + Number(m[2] || 0) + small);
   }
+  for (const m of s.matchAll(/(\d+(?:\.\d+)?)\s*(%|분기)/g)) add(m[2], Number(m[1]));
   return groups;
 }
+// 반올림 차이(5% 안쪽)는 같은 숫자로 본다 ("15억8천만" ≈ "16억")
+const near = (x, y) => x === y || Math.abs(x - y) <= 0.05 * Math.max(Math.abs(x), Math.abs(y));
 function figuresConflict(a, b) {
   const fa = figures(a), fb = figures(b);
   for (const [unit, values] of fa) {
     const other = fb.get(unit);
-    if (other && ![...values].some(v => other.has(v))) return true;
+    if (other && !values.some(v => other.some(w => (unit === '%' || unit === '분기') ? v === w : near(v, w)))) return true;
   }
   return false;
 }
@@ -75,6 +80,7 @@ const EVENTS = {
   deal: /인수|합병|매각|지분|경영권/, listing: /상장|ipo|공모/i, clinical: /임상|톱\s*라인|탑\s*라인/,
   license: /기술\s*(?:이전|수출)|라이선스|\bl\/?o\b/i, legal: /소송|제재|과징금|압수\s*수색|기소/, launch: /출시|신작|론칭|런칭/,
   management: /대표|사임|사퇴|퇴진|선임|해임|교체|\bceo\b|수장/i,
+  incident: /유출|해킹|사고|화재|리콜|장애|침해|공격/,
 };
 const EVENT_WORD = new RegExp(Object.values(EVENTS).map(r => r.source).join('|'), 'i');
 const eventsOf = title => new Set(Object.entries(EVENTS).filter(([, r]) => r.test(title)).map(([k]) => k));
